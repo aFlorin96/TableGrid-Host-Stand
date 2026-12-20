@@ -18,13 +18,13 @@ export function ShiftLogView({ logs, onDeleteLog, t }: ShiftLogViewProps) {
       : 0;
 
   return (
-    <div className="max-w-5xl mx-auto w-full px-6 py-8">
+    <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">{t.shiftLogTitle}</h1>
-          <p className="text-sm text-slate-500 mt-1">{t.shiftLogSubtitle}</p>
+          <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900">{t.shiftLogTitle}</h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">{t.shiftLogSubtitle}</p>
         </div>
-        <div className="flex items-center gap-6 text-sm shrink-0">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm shrink-0">
           <div>
             <span className="text-slate-500 mr-2">{t.turnsStat}</span>
             <span className="font-mono tabular-nums font-semibold text-slate-900">{totalTurns}</span>
@@ -53,28 +53,28 @@ export function ShiftLogView({ logs, onDeleteLog, t }: ShiftLogViewProps) {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
-                  <th className="py-3 px-5">{t.colTable}</th>
-                  <th className="py-3 px-5">{t.colParty}</th>
-                  <th className="py-3 px-5 text-right">{t.colGuests}</th>
-                  <th className="py-3 px-5 text-right">{t.colDuration}</th>
-                  <th className="py-3 px-5 text-right">{t.colClearedAt}</th>
-                  <th className="py-3 px-3 w-12"></th>
+                  <th className="py-3 px-3 sm:px-5 whitespace-nowrap">{t.colTable}</th>
+                  <th className="py-3 px-3 sm:px-5 whitespace-nowrap">{t.colParty}</th>
+                  <th className="py-3 px-3 sm:px-5 text-right whitespace-nowrap">{t.colGuests}</th>
+                  <th className="py-3 px-3 sm:px-5 text-right whitespace-nowrap">{t.colDuration}</th>
+                  <th className="py-3 px-3 sm:px-5 text-right whitespace-nowrap">{t.colClearedAt}</th>
+                  <th className="py-3 px-2 sm:px-3 w-10 sm:w-12"></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
+              <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
                 {logs.map((log) => (
                   <tr key={log.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="py-3 px-5 font-display font-semibold text-slate-900">
+                    <td className="py-3 px-3 sm:px-5 font-display font-semibold text-slate-900 whitespace-nowrap">
                       {log.tableLabel}
                     </td>
-                    <td className="py-3 px-5 text-slate-800">{log.partyName}</td>
-                    <td className="py-3 px-5 text-right font-mono tabular-nums text-slate-700">
+                    <td className="py-3 px-3 sm:px-5 text-slate-800 whitespace-nowrap">{log.partyName}</td>
+                    <td className="py-3 px-3 sm:px-5 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
                       {log.partySize}
                     </td>
-                    <td className="py-3 px-5 text-right font-mono tabular-nums text-slate-900 font-medium">
+                    <td className="py-3 px-3 sm:px-5 text-right font-mono tabular-nums text-slate-900 font-medium whitespace-nowrap">
                       {log.durationMins}m
                     </td>
-                    <td className="py-3 px-5 text-right font-mono tabular-nums text-slate-500">
+                    <td className="py-3 px-3 sm:px-5 text-right font-mono tabular-nums text-slate-500 whitespace-nowrap">
                       {formatTimeOfDay(log.completedAtMs)}
                     </td>
                     <td className="py-3 px-3 text-right">

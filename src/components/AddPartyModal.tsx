@@ -99,8 +99,8 @@ export function AddPartyModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-md overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden">
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4 shrink-0">
           <h2 id="add-party-title" className="font-display text-lg font-semibold text-slate-900">
             {t.addWalkInTitle}
           </h2>
@@ -114,7 +114,7 @@ export function AddPartyModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto">
           <div>
             <label htmlFor="guest-name" className="block text-sm font-medium text-slate-700 mb-1.5">
               {t.guestNameLabel}
@@ -179,7 +179,7 @@ export function AddPartyModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             <div>
               <label htmlFor="quoted-wait" className="block text-sm font-medium text-slate-700 mb-1.5">
                 {t.quotedWaitLabel}

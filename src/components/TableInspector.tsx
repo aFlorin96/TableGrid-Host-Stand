@@ -165,9 +165,9 @@ export function TableInspector({
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-      <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
+      <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-baseline gap-2">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <h3 className="font-display text-lg font-bold text-slate-900">
               {t.tableHeading(table.label)}
             </h3>
@@ -180,13 +180,13 @@ export function TableInspector({
           type="button"
           onClick={onClose}
           aria-label={t.closeTableDetails}
-          className="p-1.5 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+          className="p-1.5 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer shrink-0"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="p-5">
+      <div className="p-4 sm:p-5">
         {editMode ? (
           <form onSubmit={handleSaveLayout} className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
@@ -260,7 +260,7 @@ export function TableInspector({
               </div>
             </div>
 
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <div>
                 <label htmlFor="tbl-w" className="block text-xs font-medium text-slate-600 mb-1">
                   {t.widthField}
@@ -530,17 +530,17 @@ export function TableInspector({
                   <button
                     type="button"
                     onClick={() => void onMarkClearing(table)}
-                    className="inline-flex items-center justify-center gap-1.5 py-2 px-3 text-sm font-medium text-white bg-orange-600 hover:bg-orange-700 rounded-lg transition-colors cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 sm:px-3 text-xs sm:text-sm font-medium text-white bg-orange-600 hover:bg-orange-700 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                   >
-                    <Eraser className="w-3.5 h-3.5" />
+                    <Eraser className="w-3.5 h-3.5 shrink-0" />
                     {t.markClearingBtn}
                   </button>
                   <button
                     type="button"
                     onClick={() => void onMarkOpen(table)}
-                    className="inline-flex items-center justify-center gap-1.5 py-2 px-3 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 sm:px-3 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
+                    <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                     {t.setOpenBtn}
                   </button>
                 </div>

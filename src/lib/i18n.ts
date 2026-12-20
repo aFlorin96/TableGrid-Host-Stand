@@ -30,6 +30,10 @@ export interface Translations {
   signingIn: string;
   openingSignIn: string;
   continueWithGoogle: string;
+  tryDemo: string;
+  demoRoomName: string;
+  demoBanner: string;
+  exitDemo: string;
   authKicker: string;
   authHeadline: string;
   authSubtitle: string;
@@ -213,6 +217,23 @@ export interface Translations {
   errorBoundaryTitle: string;
   reloadBoard: string;
   unknownError: string;
+
+  // PWA Install & Offline
+  installAppBtn: string;
+  installModalTitle: string;
+  installModalSubtitle: string;
+  installNowBtn: string;
+  installTabIOS: string;
+  installTabAndroid: string;
+  installIOSStep1: string;
+  installIOSStep2: string;
+  installIOSStep3: string;
+  installAndroidStep1: string;
+  installAndroidStep2: string;
+  installAndroidStep3: string;
+  installIframeNote: string;
+  installCloseBtn: string;
+  offlineNotice: string;
 }
 
 const IT: Translations = {
@@ -221,6 +242,10 @@ const IT: Translations = {
   signingIn: 'Accesso...',
   openingSignIn: 'Apertura accesso Google...',
   continueWithGoogle: 'Continua con Google',
+  tryDemo: 'Prova Demo',
+  demoRoomName: 'Trattoria Demo',
+  demoBanner: 'Modalità Demo · solo in locale',
+  exitDemo: 'Esci da Demo',
   authKicker: 'Gestione Sala',
   authHeadline: 'Gestisci ogni turno con ordine.',
   authSubtitle:
@@ -432,6 +457,22 @@ const IT: Translations = {
   errorBoundaryTitle: 'Impossibile caricare la bacheca',
   reloadBoard: 'Ricarica Bacheca',
   unknownError: 'Si è verificato un errore imprevisto.',
+
+  installAppBtn: 'Installa App',
+  installModalTitle: 'Installa Tableline',
+  installModalSubtitle: 'Aggiungila alla schermata Home per usarla a schermo intero come un’app su smartphone e tablet.',
+  installNowBtn: 'Scarica e Installa ora',
+  installTabIOS: 'iPhone / iPad (iOS)',
+  installTabAndroid: 'Android',
+  installIOSStep1: 'Apri questa pagina in Safari.',
+  installIOSStep2: 'Tocca il pulsante Condividi nella barra in basso (quadrato con freccia verso l’alto).',
+  installIOSStep3: 'Scorri verso il basso, tocca “Aggiungi alla schermata Home” e poi “Aggiungi”.',
+  installAndroidStep1: 'Apri questa pagina in Chrome (o Edge).',
+  installAndroidStep2: 'Tocca il menu con i tre puntini (⋮) in alto a destra.',
+  installAndroidStep3: 'Seleziona “Installa app” o “Aggiungi a schermata Home” e conferma.',
+  installIframeNote: 'Se stai visualizzando la pagina in un’anteprima incorporata, aprila prima direttamente in Safari o Chrome.',
+  installCloseBtn: 'Chiudi',
+  offlineNotice: 'Sei offline · visualizzazione dei dati salvati localmente.',
 };
 
 const EN: Translations = {
@@ -440,6 +481,10 @@ const EN: Translations = {
   signingIn: 'Signing in...',
   openingSignIn: 'Opening Google Sign-In...',
   continueWithGoogle: 'Continue with Google',
+  tryDemo: 'Try Demo',
+  demoRoomName: 'Demo Dining Room',
+  demoBanner: 'Demo Mode · local only',
+  exitDemo: 'Exit Demo',
   authKicker: 'Dining Room Operations',
   authHeadline: 'Calm floor pacing for every shift.',
   authSubtitle:
@@ -650,6 +695,22 @@ const EN: Translations = {
   errorBoundaryTitle: 'Unable to load host board',
   reloadBoard: 'Reload Board',
   unknownError: 'An unexpected error occurred.',
+
+  installAppBtn: 'Install App',
+  installModalTitle: 'Install Tableline',
+  installModalSubtitle: 'Add it to your Home Screen to launch full-screen like a native app on phone or tablet.',
+  installNowBtn: 'Download & Install Now',
+  installTabIOS: 'iPhone / iPad (iOS)',
+  installTabAndroid: 'Android',
+  installIOSStep1: 'Open this page in Safari.',
+  installIOSStep2: 'Tap the Share button in the bottom toolbar (square with upward arrow).',
+  installIOSStep3: 'Scroll down, tap “Add to Home Screen”, then tap “Add”.',
+  installAndroidStep1: 'Open this page in Chrome (or Edge).',
+  installAndroidStep2: 'Tap the three-dot menu (⋮) in the top-right corner.',
+  installAndroidStep3: 'Choose “Install app” or “Add to Home screen” and confirm.',
+  installIframeNote: 'If viewing inside an embedded preview, open the page directly in Safari or Chrome first.',
+  installCloseBtn: 'Close',
+  offlineNotice: 'You are offline · using cached app data.',
 };
 
 export const TRANSLATIONS: Record<Language, Translations> = {

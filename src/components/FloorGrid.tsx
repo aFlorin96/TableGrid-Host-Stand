@@ -264,12 +264,21 @@ export function FloorGrid({
         </div>
       </div>
 
+      {/* Compact status legend for small phones */}
+      <div className="sm:hidden px-3 py-1.5 bg-slate-50 border-b border-slate-100 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]">
+        <span className="text-emerald-700 font-medium">{t.statusLabels.open}</span>
+        <span className="text-blue-700 font-medium">{t.statusLabels.seated}</span>
+        <span className="text-amber-700 font-medium">60m+</span>
+        <span className="text-red-700 font-medium">90m+</span>
+        <span className="text-orange-700 font-medium">{t.statusLabels.clearing}</span>
+      </div>
+
       {/* Main Drafting Grid */}
-      <div className="p-3 sm:p-4 bg-[#FAFBFB] overflow-x-auto">
+      <div className="p-2.5 sm:p-4 bg-[#FAFBFB] overflow-x-auto overscroll-x-contain">
         <div
           ref={gridRef}
           onClick={handleGridBackgroundClick}
-          className={`relative mx-auto w-full min-w-[680px] aspect-[16/10] floor-grid-surface border-2 border-slate-300 rounded-lg select-none touch-none overflow-hidden ${
+          className={`relative mx-auto w-full min-w-[540px] md:min-w-0 aspect-[16/10] floor-grid-surface border-2 border-slate-300 rounded-lg select-none overflow-hidden ${
             editMode ? 'cursor-crosshair' : ''
           }`}
           style={{
@@ -409,8 +418,8 @@ export function FloorGrid({
                   height: `calc(${(table.h / gridRows) * 100}% - 8px)`,
                 }}
                 aria-label={`${t.tableHeading(table.label)}, ${table.capacity} ${t.seatsWord}, ${t.zoneLabels[table.zone]}, ${t.statusLabels[table.status]}`}
-                className={`absolute flex flex-col items-center justify-center px-1.5 py-1 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
-                  editMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                className={`absolute flex flex-col items-center justify-center px-1 sm:px-1.5 py-0.5 sm:py-1 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
+                  editMode ? 'cursor-grab active:cursor-grabbing touch-none' : 'cursor-pointer'
                 } ${shapeRadius} ${getTableSurfaceClasses(
                   table,
                   nowMs,
@@ -487,9 +496,9 @@ export function FloorGrid({
         </div>
       </div>
 
-      <div className="px-4 py-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-        <span>{t.entranceHostStand}</span>
-        <span>{t.kitchenPass}</span>
+      <div className="px-3 sm:px-4 py-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[10px] sm:text-[11px] text-slate-400">
+        <span className="truncate">{t.entranceHostStand}</span>
+        <span className="truncate">{t.kitchenPass}</span>
       </div>
     </div>
   );

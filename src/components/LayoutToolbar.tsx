@@ -141,7 +141,7 @@ export function LayoutToolbar({
   }
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+    <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-5">
       {/* Room shape selector */}
       <div className="space-y-3 pb-4 border-b border-slate-100">
         <div>
@@ -150,7 +150,7 @@ export function LayoutToolbar({
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">{t.roomShapeDesc}</p>
         </div>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {ROOM_SHAPES.map((s) => {
             const active = roomShape === s;
             return (
@@ -159,14 +159,14 @@ export function LayoutToolbar({
                 type="button"
                 onClick={() => void onChangeRoomShape(s)}
                 aria-pressed={active}
-                className={`py-2 px-1.5 rounded-lg border flex flex-col items-center gap-1.5 transition-colors cursor-pointer ${
+                className={`py-2 px-1.5 rounded-lg border flex flex-col items-center gap-1.5 transition-colors cursor-pointer min-w-0 ${
                   active
                     ? 'border-slate-900 bg-slate-50 text-slate-900'
                     : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-900'
                 }`}
               >
                 <RoomShapeGlyph shape={s} active={active} />
-                <span className="text-[11px] font-medium leading-none whitespace-nowrap">
+                <span className="text-[11px] font-medium leading-tight text-center">
                   {t.roomShapeLabels[s]}
                 </span>
               </button>

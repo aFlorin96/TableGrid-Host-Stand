@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { LogOut, RotateCcw } from 'lucide-react';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from './firebase';
 import {
+  BOUNDS,
   DEFAULT_GRID_COLS,
   DEFAULT_GRID_ROWS,
   DEFAULT_ROOM_SHAPE,
@@ -44,10 +45,13 @@ import {
   updateTableProperties,
 } from './services/hostService';
 import {
+  buildSampleFloorPlan,
   findOpenGridSlot,
+  getElapsedMinutes,
   isRectInsideRoom,
   suggestNextTableLabel,
 } from './lib/floorUtils';
+import { buildDemoState } from './lib/demoData';
 import { getInitialLanguage, saveLanguage, TRANSLATIONS, type Language } from './lib/i18n';
 import { AuthView } from './components/AuthView';
 import { FloorGrid } from './components/FloorGrid';
@@ -55,6 +59,8 @@ import { WaitlistPanel } from './components/WaitlistPanel';
 import { TableInspector } from './components/TableInspector';
 import { AddPartyModal } from './components/AddPartyModal';
 import { ShiftLogView } from './components/ShiftLogView';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   LayoutToolbar,
   type CustomTableInput,
@@ -76,6 +82,10 @@ function sortTables(list: DiningTable[]): DiningTable[] {
   return [...list].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
 }
 
+function makeDemoId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
 export default function App() {
   const [lang, setLang] = useState<Language>(() => getInitialLanguage());
   const t = TRANSLATIONS[lang];
@@ -87,6 +97,9 @@ export default function App() {
 
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [demoMode, setDemoMode] = useState(false);
+  const demoModeRef = useRef(false);
+  demoModeRef.current = demoMode;
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [workspaceReady, setWorkspaceReady] = useState(false);
@@ -128,6 +141,7 @@ export default function App() {
       setAuthReady(true);
       setDataError(null);
       if (nextUser) {
+        setDemoMode(false);
         try {
           await ensureHostWorkspace(nextUser);
           const initial = await fetchAllWorkspaceData(nextUser.uid);
@@ -140,7 +154,7 @@ export default function App() {
           setDataError(formatReadableError(err, t.unknownError));
           setWorkspaceReady(true);
         }
-      } else {
+      } else if (!demoModeRef.current) {
         setWorkspaceReady(false);
         setRestaurant(null);
         setTables([]);
@@ -157,7 +171,7 @@ export default function App() {
 
   // Bounded live listeners keeping multi-tab / multi-device state in sync.
   useEffect(() => {
-    if (!authReady || !workspaceReady || !uid) return;
+    if (!authReady || !workspaceReady || !uid || demoMode) return;
 
     const restPath = `restaurants/${uid}`;
     const unsubRest = onSnapshot(
@@ -243,7 +257,7 @@ export default function App() {
       unsubWaitlist();
       unsubLogs();
     };
-  }, [authReady, workspaceReady, uid]);
+  }, [authReady, workspaceReady, uid, demoMode]);
 
   // Clear seat-mode entry if resolved elsewhere
   useEffect(() => {
@@ -299,11 +313,50 @@ export default function App() {
     }
   }
 
+  function handleEnterDemo() {
+    const demo = buildDemoState(t.demoRoomName);
+    setAuthError(null);
+    setDataError(null);
+    setLayoutNotice(null);
+    setSelectedTableId(null);
+    setSeatingWaitlistEntry(null);
+    setZoneFilter('All');
+    setSizeFilter('all');
+    setView('service');
+    setRestaurant(demo.restaurant);
+    setTables(demo.tables);
+    setWaitlist(demo.waitlist);
+    setLogs(demo.logs);
+    setDemoMode(true);
+    setWorkspaceReady(true);
+  }
+
+  function handleExitDemo() {
+    setDemoMode(false);
+    setWorkspaceReady(false);
+    setRestaurant(null);
+    setTables([]);
+    setWaitlist([]);
+    setLogs([]);
+    setSelectedTableId(null);
+    setSeatingWaitlistEntry(null);
+    setDataError(null);
+    setLayoutNotice(null);
+    setEditingRoomName(false);
+    setAddPartyOpen(false);
+  }
+
   async function handleSignOut() {
     await signOut(auth);
   }
 
   async function handleChangeRoomShape(nextShape: RoomShape) {
+    if (demoMode) {
+      setRestaurant((prev) =>
+        prev ? { ...prev, roomShape: nextShape } : prev,
+      );
+      return;
+    }
     if (!uid) return;
     const prevShape = roomShape;
     setRestaurant((prev) =>
@@ -328,6 +381,24 @@ export default function App() {
   }
 
   async function handleAutoFitTables() {
+    if (demoMode) {
+      setLayoutNotice(null);
+      const placed: DiningTable[] = [];
+      const toRelocate: DiningTable[] = [];
+      for (const tbl of tables) {
+        if (isRectInsideRoom(tbl, roomShape, gridCols, gridRows)) {
+          placed.push(tbl);
+        } else {
+          toRelocate.push(tbl);
+        }
+      }
+      for (const tbl of toRelocate) {
+        const slot = findOpenGridSlot(tbl.w, tbl.h, placed, gridCols, gridRows, roomShape);
+        placed.push(slot ? { ...tbl, x: slot.x, y: slot.y } : tbl);
+      }
+      setTables(sortTables(placed));
+      return;
+    }
     if (!uid) return;
     setLayoutNotice(null);
     try {
@@ -339,6 +410,49 @@ export default function App() {
   }
 
   async function handleLoadSampleFloor() {
+    if (demoMode) {
+      setLayoutNotice(null);
+      setDataError(null);
+      const placed = [...tables];
+      for (const def of buildSampleFloorPlan()) {
+        const fitsDirect =
+          isRectInsideRoom(def, roomShape, gridCols, gridRows) &&
+          !placed.some(
+            (existing) =>
+              def.x < existing.x + existing.w &&
+              def.x + def.w > existing.x &&
+              def.y < existing.y + existing.h &&
+              def.y + def.h > existing.y,
+          );
+        const slot = fitsDirect
+          ? { x: def.x, y: def.y }
+          : findOpenGridSlot(def.w, def.h, placed, gridCols, gridRows, roomShape);
+        if (!slot) continue;
+        const label = tables.some((existing) => existing.label === def.label)
+          ? suggestNextTableLabel(placed, def.label.replace(/\d+$/, '') || 'T')
+          : def.label;
+        placed.push({
+          id: makeDemoId('demo_tbl'),
+          ownerId: 'demo_host',
+          label,
+          shape: def.shape,
+          capacity: def.capacity,
+          zone: def.zone,
+          x: slot.x,
+          y: slot.y,
+          w: def.w,
+          h: def.h,
+          status: 'open',
+          currentPartyName: '',
+          currentPartySize: 0,
+          seatedAtMs: 0,
+          clearingAtMs: 0,
+        });
+      }
+      setTables(sortTables(placed));
+      setRestaurant((prev) => (prev ? { ...prev, seeded: true } : prev));
+      return;
+    }
     if (!uid) return;
     setSeeding(true);
     setLayoutNotice(null);
@@ -367,7 +481,7 @@ export default function App() {
   }
 
   async function handleAddPreset(preset: TablePreset) {
-    if (!uid) return;
+    if (!demoMode && !uid) return;
     setLayoutNotice(null);
     setDataError(null);
     const slot = findOpenGridSlot(preset.w, preset.h, tables, gridCols, gridRows, roomShape);
@@ -376,10 +490,33 @@ export default function App() {
       return;
     }
     const label = suggestNextTableLabel(tables, preset.prefix);
+    if (demoMode) {
+      const created: DiningTable = {
+        id: makeDemoId('demo_tbl'),
+        ownerId: 'demo_host',
+        label,
+        shape: preset.shape,
+        capacity: preset.capacity,
+        zone: preset.zone,
+        x: slot.x,
+        y: slot.y,
+        w: preset.w,
+        h: preset.h,
+        status: 'open',
+        currentPartyName: '',
+        currentPartySize: 0,
+        seatedAtMs: 0,
+        clearingAtMs: 0,
+      };
+      setTables((prev) => sortTables([...prev, created]));
+      setSelectedTableId(created.id);
+      setLayoutNotice({ text: t.tableAddedNotice(label), tone: 'info' });
+      return;
+    }
     setAddingTable(true);
     try {
       const created = await createTable(
-        uid,
+        uid!,
         {
           label,
           shape: preset.shape,
@@ -406,7 +543,7 @@ export default function App() {
   }
 
   async function handleAddCustomTable(input: CustomTableInput) {
-    if (!uid) return;
+    if (!demoMode && !uid) return;
     setLayoutNotice(null);
     setDataError(null);
     const slot = findOpenGridSlot(input.w, input.h, tables, gridCols, gridRows, roomShape);
@@ -414,10 +551,34 @@ export default function App() {
       setLayoutNotice({ text: t.noOpenSpaceError, tone: 'error' });
       return;
     }
+    if (demoMode) {
+      const cleanLabel = input.label.trim().slice(0, BOUNDS.tableLabelMax) || suggestNextTableLabel(tables, 'T');
+      const created: DiningTable = {
+        id: makeDemoId('demo_tbl'),
+        ownerId: 'demo_host',
+        label: cleanLabel,
+        shape: input.shape,
+        capacity: Math.max(BOUNDS.capacityMin, Math.min(BOUNDS.capacityMax, Math.round(input.capacity))),
+        zone: input.zone,
+        x: slot.x,
+        y: slot.y,
+        w: input.w,
+        h: input.h,
+        status: 'open',
+        currentPartyName: '',
+        currentPartySize: 0,
+        seatedAtMs: 0,
+        clearingAtMs: 0,
+      };
+      setTables((prev) => sortTables([...prev, created]));
+      setSelectedTableId(created.id);
+      setLayoutNotice({ text: t.tableAddedNotice(cleanLabel), tone: 'info' });
+      return;
+    }
     setAddingTable(true);
     try {
       const created = await createTable(
-        uid,
+        uid!,
         {
           label: input.label,
           shape: input.shape,
@@ -444,7 +605,7 @@ export default function App() {
   }
 
   async function handlePlaceAtCell(x: number, y: number) {
-    if (!uid) return;
+    if (!demoMode && !uid) return;
     setLayoutNotice(null);
     setDataError(null);
     if (!isRectInsideRoom({ x, y, w: 2, h: 2 }, roomShape, gridCols, gridRows)) {
@@ -452,10 +613,33 @@ export default function App() {
       return;
     }
     const label = suggestNextTableLabel(tables, 'T');
+    if (demoMode) {
+      const created: DiningTable = {
+        id: makeDemoId('demo_tbl'),
+        ownerId: 'demo_host',
+        label,
+        shape: 'round',
+        capacity: 4,
+        zone: x >= 10 ? 'Patio' : 'Main',
+        x,
+        y,
+        w: 2,
+        h: 2,
+        status: 'open',
+        currentPartyName: '',
+        currentPartySize: 0,
+        seatedAtMs: 0,
+        clearingAtMs: 0,
+      };
+      setTables((prev) => sortTables([...prev, created]));
+      setSelectedTableId(created.id);
+      setLayoutNotice({ text: t.tableAddedNotice(label), tone: 'info' });
+      return;
+    }
     setAddingTable(true);
     try {
       const created = await createTable(
-        uid,
+        uid!,
         {
           label,
           shape: 'round',
@@ -482,11 +666,12 @@ export default function App() {
   }
 
   async function handleMoveTable(tableId: string, x: number, y: number) {
-    if (!uid) return;
+    if (!demoMode && !uid) return;
     const previous = tables;
     setTables((prev) => prev.map((tbl) => (tbl.id === tableId ? { ...tbl, x, y } : tbl)));
+    if (demoMode) return;
     try {
-      await moveTable(uid, tableId, x, y);
+      await moveTable(uid!, tableId, x, y);
     } catch (err) {
       setTables(previous);
       setDataError(formatReadableError(err, t.updateTableError));
@@ -494,6 +679,27 @@ export default function App() {
   }
 
   async function handleUpdateTableProperties(tableId: string, input: TableDraftInput) {
+    if (demoMode) {
+      const w = Math.max(BOUNDS.spanMin, Math.min(BOUNDS.spanMax, Math.round(input.w)));
+      const h = Math.max(BOUNDS.spanMin, Math.min(BOUNDS.spanMax, Math.round(input.h)));
+      const x = Math.max(0, Math.min(gridCols - w, Math.round(input.x)));
+      const y = Math.max(0, Math.min(gridRows - h, Math.round(input.y)));
+      const label = input.label.trim().slice(0, BOUNDS.tableLabelMax) || 'T';
+      const capacity = Math.max(
+        BOUNDS.capacityMin,
+        Math.min(BOUNDS.capacityMax, Math.round(input.capacity)),
+      );
+      setTables((prev) =>
+        sortTables(
+          prev.map((tbl) =>
+            tbl.id === tableId
+              ? { ...tbl, label, shape: input.shape, capacity, zone: input.zone, x, y, w, h }
+              : tbl,
+          ),
+        ),
+      );
+      return;
+    }
     if (!uid) return;
     const updated = await updateTableProperties(uid, tableId, input, gridCols, gridRows);
     setTables((prev) =>
@@ -502,14 +708,20 @@ export default function App() {
   }
 
   async function handleDeleteTable(tableId: string) {
-    if (!uid) return;
+    if (!demoMode && !uid) return;
     const target = tables.find((tbl) => tbl.id === tableId);
     const previous = tables;
     // Optimistically remove immediately so the table disappears instantaneously
     setTables((prev) => prev.filter((tbl) => tbl.id !== tableId));
     if (selectedTableId === tableId) setSelectedTableId(null);
+    if (demoMode) {
+      if (target) {
+        setLayoutNotice({ text: t.tableDeletedNotice(target.label), tone: 'info' });
+      }
+      return;
+    }
     try {
-      await removeTable(uid, tableId);
+      await removeTable(uid!, tableId);
       if (target) {
         setLayoutNotice({ text: t.tableDeletedNotice(target.label), tone: 'info' });
       }
@@ -520,6 +732,28 @@ export default function App() {
   }
 
   async function handleSeatWalkIn(table: DiningTable, partyName: string, partySize: number) {
+    if (demoMode) {
+      const cleanName = partyName.trim().slice(0, BOUNDS.guestNameMax) || t.walkInDefault;
+      const cleanSize = Math.max(
+        BOUNDS.capacityMin,
+        Math.min(BOUNDS.capacityMax, Math.round(partySize)),
+      );
+      setTables((prev) =>
+        prev.map((tbl) =>
+          tbl.id === table.id
+            ? {
+                ...tbl,
+                status: 'seated',
+                currentPartyName: cleanName,
+                currentPartySize: cleanSize,
+                seatedAtMs: Date.now(),
+                clearingAtMs: 0,
+              }
+            : tbl,
+        ),
+      );
+      return;
+    }
     if (!uid) return;
     const res = await seatWalkInAtTable(uid, table, partyName, partySize);
     setTables((prev) =>
@@ -539,7 +773,7 @@ export default function App() {
   }
 
   async function handleSeatWaitlistAtTable(table: DiningTable, entry: WaitlistEntry) {
-    if (!uid) return;
+    if (!demoMode && !uid) return;
     setSeatingWaitlistEntry(null);
     const prevTables = tables;
     const prevWaitlist = waitlist;
@@ -573,9 +807,10 @@ export default function App() {
       ),
     );
     setSelectedTableId(table.id);
+    if (demoMode) return;
 
     try {
-      const res = await seatWaitlistPartyAtTable(uid, table, entry);
+      const res = await seatWaitlistPartyAtTable(uid!, table, entry);
       setTables((prev) =>
         prev.map((tbl) =>
           tbl.id === table.id
@@ -598,6 +833,21 @@ export default function App() {
   }
 
   async function handleUpdateSeatedParty(tableId: string, partyName: string, partySize: number) {
+    if (demoMode) {
+      const cleanName = partyName.trim().slice(0, BOUNDS.guestNameMax) || t.walkInDefault;
+      const cleanSize = Math.max(
+        BOUNDS.capacityMin,
+        Math.min(BOUNDS.capacityMax, Math.round(partySize)),
+      );
+      setTables((prev) =>
+        prev.map((tbl) =>
+          tbl.id === tableId
+            ? { ...tbl, currentPartyName: cleanName, currentPartySize: cleanSize }
+            : tbl,
+        ),
+      );
+      return;
+    }
     if (!uid) return;
     const res = await updateSeatedParty(uid, tableId, partyName, partySize);
     setTables((prev) =>
@@ -610,8 +860,9 @@ export default function App() {
   }
 
   async function handleMarkClearing(table: DiningTable) {
-    if (!uid) return;
+    if (!demoMode && !uid) return;
     const prevTables = tables;
+    const nowVal = Date.now();
     setTables((prev) =>
       prev.map((tbl) =>
         tbl.id === table.id
@@ -621,13 +872,29 @@ export default function App() {
               currentPartyName: '',
               currentPartySize: 0,
               seatedAtMs: 0,
-              clearingAtMs: Date.now(),
+              clearingAtMs: nowVal,
             }
           : tbl,
       ),
     );
+    if (demoMode) {
+      if (table.status === 'seated') {
+        const log: SeatingLog = {
+          id: makeDemoId('demo_log'),
+          ownerId: 'demo_host',
+          tableId: table.id,
+          tableLabel: table.label,
+          partyName: table.currentPartyName || t.walkInDefault,
+          partySize: table.currentPartySize || table.capacity,
+          durationMins: getElapsedMinutes(table.seatedAtMs, nowVal),
+          completedAtMs: nowVal,
+        };
+        setLogs((prev) => [log, ...prev]);
+      }
+      return;
+    }
     try {
-      const res = await markTableClearing(uid, table);
+      const res = await markTableClearing(uid!, table);
       if (res.log) {
         setLogs((prev) => [res.log!, ...prev.filter((l) => l.id !== res.log!.id)]);
       }
@@ -638,8 +905,9 @@ export default function App() {
   }
 
   async function handleMarkOpen(table: DiningTable) {
-    if (!uid) return;
+    if (!demoMode && !uid) return;
     const prevTables = tables;
+    const nowVal = Date.now();
     setTables((prev) =>
       prev.map((tbl) =>
         tbl.id === table.id
@@ -654,8 +922,24 @@ export default function App() {
           : tbl,
       ),
     );
+    if (demoMode) {
+      if (table.status === 'seated') {
+        const log: SeatingLog = {
+          id: makeDemoId('demo_log'),
+          ownerId: 'demo_host',
+          tableId: table.id,
+          tableLabel: table.label,
+          partyName: table.currentPartyName || t.walkInDefault,
+          partySize: table.currentPartySize || table.capacity,
+          durationMins: getElapsedMinutes(table.seatedAtMs, nowVal),
+          completedAtMs: nowVal,
+        };
+        setLogs((prev) => [log, ...prev]);
+      }
+      return;
+    }
     try {
-      const res = await markTableOpen(uid, table);
+      const res = await markTableOpen(uid!, table);
       if (res.log) {
         setLogs((prev) => [res.log!, ...prev.filter((l) => l.id !== res.log!.id)]);
       }
@@ -666,12 +950,47 @@ export default function App() {
   }
 
   async function handleAddWaitlistParty(input: WaitlistDraftInput) {
+    if (demoMode) {
+      const created: WaitlistEntry = {
+        id: makeDemoId('demo_wl'),
+        ownerId: 'demo_host',
+        guestName: input.guestName.trim().slice(0, BOUNDS.guestNameMax),
+        partySize: Math.max(
+          BOUNDS.capacityMin,
+          Math.min(BOUNDS.capacityMax, Math.round(input.partySize)),
+        ),
+        phone: input.phone.trim().slice(0, BOUNDS.phoneMax),
+        quotedWaitMins: Math.max(
+          BOUNDS.quotedWaitMin,
+          Math.min(BOUNDS.quotedWaitMax, Math.round(input.quotedWaitMins)),
+        ),
+        zonePreference: input.zonePreference,
+        notes: input.notes.trim().slice(0, BOUNDS.notesMax),
+        status: 'waiting',
+        assignedTableId: '',
+        assignedTableLabel: '',
+        addedAtMs: Date.now(),
+        resolvedAtMs: 0,
+      };
+      setWaitlist((prev) => [...prev, created]);
+      return;
+    }
     if (!uid) return;
     const created = await addWaitlistParty(uid, input);
     setWaitlist((prev) => [...prev.filter((w) => w.id !== created.id), created]);
   }
 
   async function handleAdjustQuote(entry: WaitlistEntry, deltaMins: number) {
+    if (demoMode) {
+      const nextMins = Math.max(
+        BOUNDS.quotedWaitMin,
+        Math.min(BOUNDS.quotedWaitMax, entry.quotedWaitMins + deltaMins),
+      );
+      setWaitlist((prev) =>
+        prev.map((w) => (w.id === entry.id ? { ...w, quotedWaitMins: nextMins } : w)),
+      );
+      return;
+    }
     if (!uid) return;
     try {
       const nextMins = await adjustWaitlistQuote(uid, entry, deltaMins);
@@ -684,13 +1003,14 @@ export default function App() {
   }
 
   async function handleResolveEntry(entryId: string, outcome: 'cancelled' | 'no_show') {
-    if (!uid) return;
+    if (!demoMode && !uid) return;
     const previous = waitlist;
     setWaitlist((prev) =>
       prev.map((w) => (w.id === entryId ? { ...w, status: outcome, resolvedAtMs: Date.now() } : w)),
     );
+    if (demoMode) return;
     try {
-      await resolveWaitlistEntry(uid, entryId, outcome);
+      await resolveWaitlistEntry(uid!, entryId, outcome);
     } catch (err) {
       setWaitlist(previous);
       setDataError(formatReadableError(err, t.unknownError));
@@ -698,11 +1018,12 @@ export default function App() {
   }
 
   async function handleDeleteLog(logId: string) {
-    if (!uid) return;
+    if (!demoMode && !uid) return;
     const previous = logs;
     setLogs((prev) => prev.filter((l) => l.id !== logId));
+    if (demoMode) return;
     try {
-      await deleteSeatingLog(uid, logId);
+      await deleteSeatingLog(uid!, logId);
     } catch (err) {
       setLogs(previous);
       setDataError(formatReadableError(err, t.unknownError));
@@ -710,7 +1031,7 @@ export default function App() {
   }
 
   async function handleResetFloor() {
-    if (!uid) return;
+    if (!demoMode && !uid) return;
     const previous = tables;
     setTables((prev) =>
       prev.map((tbl) => ({
@@ -722,8 +1043,9 @@ export default function App() {
         clearingAtMs: 0,
       })),
     );
+    if (demoMode) return;
     try {
-      await resetAllTablesOpen(uid, previous);
+      await resetAllTablesOpen(uid!, previous);
     } catch (err) {
       setTables(previous);
       setDataError(formatReadableError(err, t.updateTableError));
@@ -731,7 +1053,7 @@ export default function App() {
   }
 
   async function handleClearAllTables() {
-    if (!uid || tables.length === 0) return;
+    if ((!demoMode && !uid) || tables.length === 0) return;
     const previous = tables;
     setClearingFloor(true);
     setLayoutNotice(null);
@@ -739,8 +1061,13 @@ export default function App() {
     setTables([]);
     setSelectedTableId(null);
     setSeatingWaitlistEntry(null);
+    if (demoMode) {
+      setLayoutNotice({ text: t.floorClearedNotice, tone: 'info' });
+      setClearingFloor(false);
+      return;
+    }
     try {
-      await deleteAllTables(uid, previous);
+      await deleteAllTables(uid!, previous);
       setLayoutNotice({ text: t.floorClearedNotice, tone: 'info' });
     } catch (err) {
       setTables(previous);
@@ -754,6 +1081,12 @@ export default function App() {
 
   async function handleSaveRoomName(e: React.FormEvent) {
     e.preventDefault();
+    if (demoMode) {
+      const cleanName = roomNameDraft.trim().slice(0, BOUNDS.restaurantNameMax) || t.demoRoomName;
+      setRestaurant((prev) => (prev ? { ...prev, name: cleanName } : prev));
+      setEditingRoomName(false);
+      return;
+    }
     if (!uid) return;
     try {
       const cleanName = await updateRestaurantName(uid, roomNameDraft);
@@ -769,96 +1102,107 @@ export default function App() {
     return (
       <div className="min-h-screen bg-[#F6F7F8] flex items-center justify-center">
         <p className="text-sm text-slate-500">{t.loadingBoard}</p>
+        <OfflineIndicator t={t} />
       </div>
     );
   }
 
-  if (!user) {
+  if (!user && !demoMode) {
     return (
-      <AuthView
-        onSignIn={() => void handleSignIn()}
-        signingIn={signingIn}
-        error={authError}
-        lang={lang}
-        onChangeLang={setLang}
-        t={t}
-      />
+      <>
+        <AuthView
+          onSignIn={() => void handleSignIn()}
+          onEnterDemo={handleEnterDemo}
+          signingIn={signingIn}
+          error={authError}
+          lang={lang}
+          onChangeLang={setLang}
+          t={t}
+        />
+        <OfflineIndicator t={t} />
+      </>
     );
   }
 
-  if (!workspaceReady && !dataError) {
+  if (!demoMode && !workspaceReady && !dataError) {
     return (
       <div className="min-h-screen bg-[#F6F7F8] flex items-center justify-center">
         <p className="text-sm text-slate-500">{t.preparingRoom}</p>
+        <OfflineIndicator t={t} />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#F6F7F8] flex flex-col">
-      {/* Top Bar Contract: exactly 3 zones (Wordmark — Concise text nav — 1 primary CTA) */}
-      <header className="sticky top-0 z-30 h-16 px-4 sm:px-6 lg:px-8 bg-white border-b border-slate-200 flex items-center justify-between gap-8">
-        <button
-          type="button"
-          onClick={() => {
-            setView('service');
-            setSeatingWaitlistEntry(null);
-          }}
-          className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          Tableline
-        </button>
-
-        <nav className="flex items-center gap-5 sm:gap-7 text-sm font-medium" aria-label="Primary">
-          <button
-            type="button"
-            onClick={() => setView('service')}
-            className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              view === 'service'
-                ? 'border-slate-900 text-slate-900'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            {t.navService}
-          </button>
+    <div className="min-h-dvh bg-[#F6F7F8] flex flex-col">
+      {/* Top Bar Contract: 3 zones on sm+ (Wordmark — Concise text nav — 1 primary CTA); clean 2-row stack on phones */}
+      <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top)] px-4 sm:px-6 lg:px-8 bg-white border-b border-slate-200">
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-4 sm:gap-x-8 sm:h-16 pt-2.5 sm:pt-0">
           <button
             type="button"
             onClick={() => {
-              setView('layout');
+              setView('service');
               setSeatingWaitlistEntry(null);
             }}
-            className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              view === 'layout'
-                ? 'border-slate-900 text-slate-900'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
+            className="font-display text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer order-1"
           >
-            {t.navLayout}
+            Tableline
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setView('log');
-              setSeatingWaitlistEntry(null);
-            }}
-            className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              view === 'log'
-                ? 'border-slate-900 text-slate-900'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            {t.navLog}
-          </button>
-        </nav>
 
-        <div className="shrink-0">
-          <button
-            type="button"
-            onClick={() => setAddPartyOpen(true)}
-            className="px-4 py-2 text-xs sm:text-sm font-medium text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          <nav
+            className="order-3 sm:order-2 w-full sm:w-auto flex items-center justify-between sm:justify-center gap-4 sm:gap-7 text-xs sm:text-sm font-medium border-t border-slate-100 sm:border-t-0 mt-2.5 sm:mt-0 pt-2 sm:pt-0"
+            aria-label="Primary"
           >
-            {t.addParty}
-          </button>
+            <button
+              type="button"
+              onClick={() => setView('service')}
+              className={`pb-2 sm:py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                view === 'service'
+                  ? 'border-slate-900 text-slate-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              {t.navService}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setView('layout');
+                setSeatingWaitlistEntry(null);
+              }}
+              className={`pb-2 sm:py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                view === 'layout'
+                  ? 'border-slate-900 text-slate-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              {t.navLayout}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setView('log');
+                setSeatingWaitlistEntry(null);
+              }}
+              className={`pb-2 sm:py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                view === 'log'
+                  ? 'border-slate-900 text-slate-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              {t.navLog}
+            </button>
+          </nav>
+
+          <div className="shrink-0 order-2 sm:order-3">
+            <button
+              type="button"
+              onClick={() => setAddPartyOpen(true)}
+              className="px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {t.addParty}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -890,6 +1234,12 @@ export default function App() {
               >
                 {restaurant?.name || t.defaultRoomName}
               </button>
+            )}
+
+            {demoMode && (
+              <span className="text-xs font-medium text-amber-800 whitespace-nowrap">
+                {t.demoBanner}
+              </span>
             )}
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
@@ -934,15 +1284,15 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 min-w-0">
             {view === 'service' && tables.length > 0 && (
-              <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-lg">
+              <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-lg max-w-full overflow-x-auto">
                 {(['All', ...TABLE_ZONES] as const).map((z) => (
                   <button
                     key={z}
                     type="button"
                     onClick={() => setZoneFilter(z)}
-                    className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`px-2 sm:px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       zoneFilter === z
                         ? 'bg-white text-slate-900 shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
@@ -964,6 +1314,8 @@ export default function App() {
                 {t.resetFloor}
               </button>
             )}
+
+            <PWAInstallButton t={t} variant="compact" />
 
             <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg" role="group" aria-label="Language">
               <button
@@ -988,11 +1340,11 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => void handleSignOut()}
+              onClick={() => (demoMode ? handleExitDemo() : void handleSignOut())}
               className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
-              {t.signOut}
+              {demoMode ? t.exitDemo : t.signOut}
             </button>
           </div>
         </div>
@@ -1020,8 +1372,8 @@ export default function App() {
         {view === 'log' ? (
           <ShiftLogView logs={logs} onDeleteLog={handleDeleteLog} t={t} />
         ) : (
-          <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-            <div className="xl:col-span-8 space-y-5 min-w-0">
+          <div className="max-w-[1440px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6 items-start">
+            <div className="xl:col-span-8 space-y-4 sm:space-y-5 min-w-0">
               <FloorGrid
                 tables={tables}
                 gridCols={gridCols}
@@ -1117,7 +1469,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex justify-end">
+      <footer className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] flex justify-end">
         <a
           href="https://aflorin96.it"
           target="_blank"
@@ -1136,6 +1488,8 @@ export default function App() {
         waitingEntries={waitingEntries}
         t={t}
       />
+
+      <OfflineIndicator t={t} />
     </div>
   );
 }

@@ -57,10 +57,10 @@ export function WaitlistPanel({
 
   return (
     <aside className="bg-white border border-slate-200 rounded-xl flex flex-col overflow-hidden h-full">
-      <div className="px-5 py-4 border-b border-slate-200">
-        <div className="flex items-center justify-between gap-3 mb-3">
-          <div>
-            <h2 className="font-display text-base font-semibold text-slate-900">
+      <div className="px-4 sm:px-5 py-4 border-b border-slate-200">
+        <div className="flex items-center justify-between gap-2 sm:gap-3 mb-3">
+          <div className="min-w-0">
+            <h2 className="font-display text-base font-semibold text-slate-900 truncate">
               {t.waitlistTitle}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
@@ -73,7 +73,7 @@ export function WaitlistPanel({
           <button
             type="button"
             onClick={onOpenAddParty}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             {t.addParty}
@@ -97,7 +97,7 @@ export function WaitlistPanel({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onChangeSizeFilter(tab.value)}
-                className={`py-1.5 px-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                className={`py-1.5 px-0.5 text-[11px] sm:text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                   active
                     ? 'bg-white text-slate-900 shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
@@ -105,7 +105,7 @@ export function WaitlistPanel({
               >
                 {tab.label}
                 {count > 0 && (
-                  <span className="ml-1 font-mono tabular-nums text-[10px] opacity-65">
+                  <span className="ml-0.5 sm:ml-1 font-mono tabular-nums text-[10px] opacity-65">
                     {count}
                   </span>
                 )}
@@ -155,7 +155,7 @@ export function WaitlistPanel({
             return (
               <div
                 key={entry.id}
-                className={`px-5 py-3.5 transition-colors ${
+                className={`px-4 sm:px-5 py-3.5 transition-colors ${
                   isSeatActive ? 'bg-blue-50/70' : 'hover:bg-slate-50/70'
                 }`}
               >
@@ -260,7 +260,7 @@ export function WaitlistPanel({
                   </div>
                 )}
 
-                <div className="mt-2.5 flex items-center gap-4 text-[11px] text-slate-500">
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-500">
                   <button
                     type="button"
                     onClick={() => void onAdjustQuote(entry, 5)}
