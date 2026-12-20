@@ -1,0 +1,338 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated host profile stored strictly for the owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the host user."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name for the host account."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120,
+          "description": "Private email address visible only to the owner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "Restaurant": {
+      "title": "Restaurant",
+      "description": "Host-stand workspace configuration and dining room grid dimensions.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the restaurant workspace owner."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Restaurant or dining room name."
+        },
+        "gridCols": {
+          "type": "number",
+          "description": "Number of columns on the dining room grid (8 to 24)."
+        },
+        "gridRows": {
+          "type": "number",
+          "description": "Number of rows on the dining room grid (6 to 16)."
+        },
+        "seeded": {
+          "type": "boolean",
+          "description": "Whether the starter floor plan has been loaded once."
+        },
+        "roomShape": {
+          "type": "string",
+          "enum": ["rect", "l_left", "l_right", "u_shape", "t_shape", "narrow"],
+          "description": "Architectural footprint shape of the dining room."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last modification."
+        }
+      },
+      "required": ["ownerId", "name", "gridCols", "gridRows", "seeded", "createdAt", "updatedAt"]
+    },
+    "DiningTable": {
+      "title": "DiningTable",
+      "description": "A table positioned on the dining room floor grid with live seating state.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12,
+          "description": "Short table code such as T1, B2, or P4."
+        },
+        "shape": {
+          "type": "string",
+          "enum": ["square", "round", "booth", "bar"]
+        },
+        "capacity": {
+          "type": "number",
+          "description": "Maximum seat capacity between 1 and 20."
+        },
+        "zone": {
+          "type": "string",
+          "enum": ["Main", "Patio", "Bar", "Private"]
+        },
+        "x": {
+          "type": "number",
+          "description": "Zero-based grid column position (0 to 23)."
+        },
+        "y": {
+          "type": "number",
+          "description": "Zero-based grid row position (0 to 15)."
+        },
+        "w": {
+          "type": "number",
+          "description": "Grid column span (1 to 4)."
+        },
+        "h": {
+          "type": "number",
+          "description": "Grid row span (1 to 4)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "seated", "clearing"]
+        },
+        "currentPartyName": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Currently seated party name or empty string when open/clearing."
+        },
+        "currentPartySize": {
+          "type": "number",
+          "description": "Currently seated party size (0 when not seated)."
+        },
+        "seatedAtMs": {
+          "type": "number",
+          "description": "Epoch milliseconds when the current party was seated (0 when not seated)."
+        },
+        "clearingAtMs": {
+          "type": "number",
+          "description": "Epoch milliseconds when table was marked clearing (0 otherwise)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "label",
+        "shape",
+        "capacity",
+        "zone",
+        "x",
+        "y",
+        "w",
+        "h",
+        "status",
+        "currentPartyName",
+        "currentPartySize",
+        "seatedAtMs",
+        "clearingAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WaitlistEntry": {
+      "title": "WaitlistEntry",
+      "description": "A walk-in party queued for seating.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guestName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "partySize": {
+          "type": "number",
+          "description": "Party headcount between 1 and 20."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Optional guest phone number (owner-only access)."
+        },
+        "quotedWaitMins": {
+          "type": "number",
+          "description": "Quoted wait time in minutes (0 to 300)."
+        },
+        "zonePreference": {
+          "type": "string",
+          "enum": ["Any", "Main", "Patio", "Bar", "Private"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "seated", "cancelled", "no_show"]
+        },
+        "assignedTableId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "assignedTableLabel": {
+          "type": "string",
+          "maxLength": 12
+        },
+        "addedAtMs": {
+          "type": "number"
+        },
+        "resolvedAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "guestName",
+        "partySize",
+        "phone",
+        "quotedWaitMins",
+        "zonePreference",
+        "notes",
+        "status",
+        "assignedTableId",
+        "assignedTableLabel",
+        "addedAtMs",
+        "resolvedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SeatingLog": {
+      "title": "SeatingLog",
+      "description": "Completed seating record for shift turn-time tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tableId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tableLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12
+        },
+        "partyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "partySize": {
+          "type": "number"
+        },
+        "durationMins": {
+          "type": "number"
+        },
+        "completedAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "tableId",
+        "tableLabel",
+        "partyName",
+        "partySize",
+        "durationMins",
+        "completedAtMs",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private host account profile (strictly owner-only read and write)."
+    },
+    "/restaurants/{ownerId}": {
+      "schema": { "$ref": "#/entities/Restaurant" },
+      "description": "Host-stand workspace configuration owned by a single verified host UID."
+    },
+    "/restaurants/{ownerId}/tables/{tableId}": {
+      "schema": { "$ref": "#/entities/DiningTable" },
+      "description": "Dining room floor map tables with position, shape, capacity, and live seating status."
+    },
+    "/restaurants/{ownerId}/waitlist/{entryId}": {
+      "schema": { "$ref": "#/entities/WaitlistEntry" },
+      "description": "Walk-in waitlist parties scoped strictly to the restaurant owner."
+    },
+    "/restaurants/{ownerId}/logs/{logId}": {
+      "schema": { "$ref": "#/entities/SeatingLog" },
+      "description": "Immutable completed seating turn logs scoped to the restaurant owner."
+    }
+  }
+}

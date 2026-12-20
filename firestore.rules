@@ -1,0 +1,366 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Primitives ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(ownerId) {
+      return isVerified() && request.auth.uid == ownerId;
+    }
+
+    function restaurantPath(ownerId) {
+      return /databases/$(database)/documents/restaurants/$(ownerId);
+    }
+
+    function ownsParentRestaurant(ownerId) {
+      return exists(restaurantPath(ownerId)) && get(restaurantPath(ownerId)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isValidNumberRange(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isValidZone(val) {
+      return val is string && val in ['Main', 'Patio', 'Bar', 'Private'];
+    }
+
+    function isValidPrefZone(val) {
+      return val is string && val in ['Any', 'Main', 'Patio', 'Bar', 'Private'];
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isValidNonEmptyString(data.displayName, 80)
+        && isValidNonEmptyString(data.email, 120)
+        && data.email == request.auth.token.email
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRestaurant(data, ownerId) {
+      return data.keys().hasAll(['ownerId', 'name', 'gridCols', 'gridRows', 'seeded', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'gridCols', 'gridRows', 'seeded', 'roomShape', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == ownerId
+        && data.ownerId == request.auth.uid
+        && isValidNonEmptyString(data.name, 64)
+        && isValidNumberRange(data.gridCols, 8, 24)
+        && isValidNumberRange(data.gridRows, 6, 16)
+        && data.seeded is bool
+        && (!('roomShape' in data) || (data.roomShape is string && data.roomShape in ['rect', 'l_left', 'l_right', 'u_shape', 't_shape', 'narrow']))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDiningTable(data, ownerId) {
+      return data.keys().hasAll([
+        'ownerId', 'label', 'shape', 'capacity', 'zone',
+        'x', 'y', 'w', 'h', 'status',
+        'currentPartyName', 'currentPartySize', 'seatedAtMs', 'clearingAtMs',
+        'createdAt', 'updatedAt'
+      ])
+        && data.keys().hasOnly([
+        'ownerId', 'label', 'shape', 'capacity', 'zone',
+        'x', 'y', 'w', 'h', 'status',
+        'currentPartyName', 'currentPartySize', 'seatedAtMs', 'clearingAtMs',
+        'createdAt', 'updatedAt'
+      ])
+        && isValidId(data.ownerId)
+        && data.ownerId == ownerId
+        && data.ownerId == request.auth.uid
+        && isValidNonEmptyString(data.label, 12)
+        && data.shape is string && data.shape in ['square', 'round', 'booth', 'bar']
+        && isValidNumberRange(data.capacity, 1, 20)
+        && isValidZone(data.zone)
+        && isValidNumberRange(data.x, 0, 23)
+        && isValidNumberRange(data.y, 0, 15)
+        && isValidNumberRange(data.w, 1, 4)
+        && isValidNumberRange(data.h, 1, 4)
+        && data.status is string && data.status in ['open', 'seated', 'clearing']
+        && isValidOptionalString(data.currentPartyName, 60)
+        && isValidNumberRange(data.currentPartySize, 0, 20)
+        && isValidNumberRange(data.seatedAtMs, 0, 9999999999999)
+        && isValidNumberRange(data.clearingAtMs, 0, 9999999999999)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWaitlistEntry(data, ownerId) {
+      return data.keys().hasAll([
+        'ownerId', 'guestName', 'partySize', 'phone', 'quotedWaitMins',
+        'zonePreference', 'notes', 'status', 'assignedTableId', 'assignedTableLabel',
+        'addedAtMs', 'resolvedAtMs', 'createdAt', 'updatedAt'
+      ])
+        && data.keys().hasOnly([
+        'ownerId', 'guestName', 'partySize', 'phone', 'quotedWaitMins',
+        'zonePreference', 'notes', 'status', 'assignedTableId', 'assignedTableLabel',
+        'addedAtMs', 'resolvedAtMs', 'createdAt', 'updatedAt'
+      ])
+        && isValidId(data.ownerId)
+        && data.ownerId == ownerId
+        && data.ownerId == request.auth.uid
+        && isValidNonEmptyString(data.guestName, 60)
+        && isValidNumberRange(data.partySize, 1, 20)
+        && isValidOptionalString(data.phone, 24)
+        && isValidNumberRange(data.quotedWaitMins, 0, 300)
+        && isValidPrefZone(data.zonePreference)
+        && isValidOptionalString(data.notes, 160)
+        && data.status is string && data.status in ['waiting', 'seated', 'cancelled', 'no_show']
+        && isValidOptionalString(data.assignedTableId, 128)
+        && isValidOptionalString(data.assignedTableLabel, 12)
+        && isValidNumberRange(data.addedAtMs, 0, 9999999999999)
+        && isValidNumberRange(data.resolvedAtMs, 0, 9999999999999)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeatingLog(data, ownerId) {
+      return data.keys().hasAll([
+        'ownerId', 'tableId', 'tableLabel', 'partyName',
+        'partySize', 'durationMins', 'completedAtMs', 'createdAt'
+      ])
+        && data.keys().hasOnly([
+        'ownerId', 'tableId', 'tableLabel', 'partyName',
+        'partySize', 'durationMins', 'completedAtMs', 'createdAt'
+      ])
+        && isValidId(data.ownerId)
+        && data.ownerId == ownerId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.tableId)
+        && isValidNonEmptyString(data.tableLabel, 12)
+        && isValidNonEmptyString(data.partyName, 60)
+        && isValidNumberRange(data.partySize, 1, 20)
+        && isValidNumberRange(data.durationMins, 0, 1440)
+        && isValidNumberRange(data.completedAtMs, 0, 9999999999999)
+        && data.createdAt is timestamp;
+    }
+
+    // ---------- /users/{userId} ----------
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // ---------- /restaurants/{ownerId} ----------
+    match /restaurants/{ownerId} {
+      allow get: if isOwner(ownerId) && isValidId(ownerId);
+      allow list: if false;
+      allow create: if isOwner(ownerId)
+        && isValidId(ownerId)
+        && isValidRestaurant(incoming(), ownerId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(ownerId)
+        && isValidId(ownerId)
+        && isValidRestaurant(incoming(), ownerId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['roomShape', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['gridCols', 'gridRows', 'updatedAt']) ||
+          (existing().seeded == false && incoming().seeded == true && incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'updatedAt']))
+        );
+      allow delete: if isOwner(ownerId) && isValidId(ownerId);
+
+      // ---------- /restaurants/{ownerId}/tables/{tableId} ----------
+      match /tables/{tableId} {
+        allow get: if isOwner(ownerId) && isValidId(ownerId) && isValidId(tableId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(ownerId)
+          && isValidId(ownerId)
+          && isValidId(tableId)
+          && isValidDiningTable(incoming(), ownerId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && ownsParentRestaurant(ownerId);
+        allow update: if isOwner(ownerId)
+          && isValidId(ownerId)
+          && isValidId(tableId)
+          && isValidDiningTable(incoming(), ownerId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && ownsParentRestaurant(ownerId)
+          && (
+            // Action: Move table on grid
+            incoming().diff(existing()).affectedKeys().hasOnly(['x', 'y', 'updatedAt']) ||
+            // Action: Edit table properties in layout editor
+            incoming().diff(existing()).affectedKeys().hasOnly(['label', 'shape', 'capacity', 'zone', 'x', 'y', 'w', 'h', 'updatedAt']) ||
+            // Action: Seat a party at an open table
+            (
+              existing().status == 'open'
+              && incoming().status == 'seated'
+              && incoming().currentPartyName.size() >= 1
+              && incoming().currentPartySize >= 1
+              && incoming().seatedAtMs > 0
+              && incoming().clearingAtMs == 0
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'currentPartyName', 'currentPartySize', 'seatedAtMs', 'clearingAtMs', 'updatedAt'])
+            ) ||
+            // Action: Mark seated table as clearing
+            (
+              existing().status == 'seated'
+              && incoming().status == 'clearing'
+              && incoming().currentPartyName == ''
+              && incoming().currentPartySize == 0
+              && incoming().seatedAtMs == 0
+              && incoming().clearingAtMs > 0
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'currentPartyName', 'currentPartySize', 'seatedAtMs', 'clearingAtMs', 'updatedAt'])
+            ) ||
+            // Action: Reset table to open from clearing or seated
+            (
+              existing().status in ['clearing', 'seated']
+              && incoming().status == 'open'
+              && incoming().currentPartyName == ''
+              && incoming().currentPartySize == 0
+              && incoming().seatedAtMs == 0
+              && incoming().clearingAtMs == 0
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'currentPartyName', 'currentPartySize', 'seatedAtMs', 'clearingAtMs', 'updatedAt'])
+            ) ||
+            // Action: Update seated party details while seated
+            (
+              existing().status == 'seated'
+              && incoming().status == 'seated'
+              && incoming().currentPartyName.size() >= 1
+              && incoming().currentPartySize >= 1
+              && incoming().diff(existing()).affectedKeys().hasOnly(['currentPartyName', 'currentPartySize', 'updatedAt'])
+            ) ||
+            // Action: Mark open table directly as clearing
+            (
+              existing().status == 'open'
+              && incoming().status == 'clearing'
+              && incoming().currentPartyName == ''
+              && incoming().currentPartySize == 0
+              && incoming().seatedAtMs == 0
+              && incoming().clearingAtMs > 0
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'currentPartyName', 'currentPartySize', 'seatedAtMs', 'clearingAtMs', 'updatedAt'])
+            )
+          );
+        allow delete: if isOwner(ownerId)
+          && isValidId(ownerId)
+          && isValidId(tableId)
+          && ownsParentRestaurant(ownerId);
+      }
+
+      // ---------- /restaurants/{ownerId}/waitlist/{entryId} ----------
+      match /waitlist/{entryId} {
+        allow get: if isOwner(ownerId) && isValidId(ownerId) && isValidId(entryId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(ownerId)
+          && isValidId(ownerId)
+          && isValidId(entryId)
+          && isValidWaitlistEntry(incoming(), ownerId)
+          && incoming().status == 'waiting'
+          && incoming().resolvedAtMs == 0
+          && incoming().assignedTableId == ''
+          && incoming().assignedTableLabel == ''
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && ownsParentRestaurant(ownerId);
+        allow update: if isOwner(ownerId)
+          && isValidId(ownerId)
+          && isValidId(entryId)
+          && isValidWaitlistEntry(incoming(), ownerId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().addedAtMs == existing().addedAtMs
+          && incoming().updatedAt == request.time
+          && existing().status == 'waiting'
+          && ownsParentRestaurant(ownerId)
+          && (
+            // Action: Edit details while waiting
+            (
+              incoming().status == 'waiting'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['guestName', 'partySize', 'phone', 'quotedWaitMins', 'zonePreference', 'notes', 'updatedAt'])
+            ) ||
+            // Action: Seat waiting party at a table
+            (
+              incoming().status == 'seated'
+              && isValidId(incoming().assignedTableId)
+              && incoming().assignedTableLabel.size() >= 1
+              && incoming().resolvedAtMs > 0
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedTableId', 'assignedTableLabel', 'resolvedAtMs', 'updatedAt'])
+            ) ||
+            // Action: Cancel or mark no-show (terminal state)
+            (
+              incoming().status in ['cancelled', 'no_show']
+              && incoming().resolvedAtMs > 0
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolvedAtMs', 'updatedAt'])
+            )
+          );
+        allow delete: if isOwner(ownerId)
+          && isValidId(ownerId)
+          && isValidId(entryId)
+          && ownsParentRestaurant(ownerId);
+      }
+
+      // ---------- /restaurants/{ownerId}/logs/{logId} ----------
+      match /logs/{logId} {
+        allow get: if isOwner(ownerId) && isValidId(ownerId) && isValidId(logId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(ownerId)
+          && isValidId(ownerId)
+          && isValidId(logId)
+          && isValidSeatingLog(incoming(), ownerId)
+          && incoming().createdAt == request.time
+          && ownsParentRestaurant(ownerId);
+        allow update: if false;
+        allow delete: if isOwner(ownerId)
+          && isValidId(ownerId)
+          && isValidId(logId)
+          && ownsParentRestaurant(ownerId);
+      }
+    }
+  }
+}
